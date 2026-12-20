@@ -1,4 +1,4 @@
-name: Build APK from ZIP
+name: Build from ZIP
 on:
   push:
     paths:
@@ -8,6 +8,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      UPLOAD_KEYSTORE_B64: ${{ secrets.UPLOAD_KEYSTORE_B64 }}
     steps:
       - uses: actions/checkout@v4
 
@@ -25,14 +27,31 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: 8.7
+          gradle-version: 8.11.1
 
-      - name: Build debug APK
+      - name: Build APK
         working-directory: ${{ env.ROOT }}
-        run: |
-          if [ -f gradlew ]; then chmod +x gradlew; ./gradlew assembleDebug --no-daemon; else gradle assembleDebug --no-daemon; fi
+        run: gradle assembleRelease --no-daemon
 
       - uses: actions/upload-artifact@v4
         with:
-          name: APK
-          path: ${{ env.ROOT }}/**/build/outputs/apk/debug/*.apk
+          name: Aura-OS-APK
+          path: ${{ env.ROOT }}/app/build/outputs/apk/release/*.apk
+
+      - name: Build Play Store bundle (AAB)
+        if: env.UPLOAD_KEYSTORE_B64 != ''
+        working-directory: ${{ env.ROOT }}
+        env:
+          UPLOAD_KEYSTORE_PATH: ${{ github.workspace }}/upload.jks
+          UPLOAD_STORE_PASSWORD: ${{ secrets.UPLOAD_STORE_PASSWORD }}
+          UPLOAD_KEY_ALIAS: ${{ secrets.UPLOAD_KEY_ALIAS }}
+          UPLOAD_KEY_PASSWORD: ${{ secrets.UPLOAD_KEY_PASSWORD }}
+        run: |
+          echo "$UPLOAD_KEYSTORE_B64" | base64 -d > "$UPLOAD_KEYSTORE_PATH"
+          gradle bundleRelease --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        if: env.UPLOAD_KEYSTORE_B64 != ''
+        with:
+          name: Aura-OS-Play-AAB
+          path: ${{ env.ROOT }}/app/build/outputs/bundle/release/*.aab
